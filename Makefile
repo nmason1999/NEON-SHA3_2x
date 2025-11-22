@@ -1,7 +1,12 @@
 CC ?= /usr/bin/gcc
 # CFLAGS += -O3 -mtune=native -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
-CFLAGS += -O3 -march=armv9-a+sve2+sve2-bitperm+sve2-sha3
+# CFLAGS += -O3 -march=armv8.2-a+crypto+sha3+simd -mtune=cortex-a72 -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
+CFLAGS += -O3 -march=armv9.2-a+sve2+crypto+sha3 -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic
+
 RM = /bin/rm
+
+CXXFLAGS += $(CFLAGS) -std=c++11 -I/usr/local/include
+LDFLAGS += -I/usr/local/include -L/usr/local/lib -lbenchmark -lpthread
 
 SOURCES = fips202x2.c fips202.c
 HEADERS = fips202x2.h fips202.h
@@ -25,10 +30,10 @@ bench:
 	./benchmark_mem
 
 benchmark_mem: fips202x2.c fips202.c benchmark.cxx
-	c++ $(SOURCES) benchmark.cxx -DMEM=1 -o $@ -I/usr/local/include -L/usr/local/lib -lbenchmark -std=c++11  -O3
+	c++ $(CXXFLAGS) $(SOURCES) benchmark.cxx -DMEM=1 -o $@ $(LDFLAGS) -O3
 
 benchmark: fips202x2.c fips202.c benchmark.cxx
-	c++ $(SOURCES) benchmark.cxx -DMEM=0 -o $@ -I/usr/local/include -L/usr/local/lib -lbenchmark -std=c++11  -O3
+	c++ $(CXXFLAGS) $(SOURCES) benchmark.cxx -DMEM=0 -o $@ $(LDFLAGS) -O3
 
 libsha3x2_neon.so: fips202x2.c fips202x2.h
 	$(CC) -shared -fPIC $(CFLAGS) fips202x2.c -o libsha3x2_neon.so

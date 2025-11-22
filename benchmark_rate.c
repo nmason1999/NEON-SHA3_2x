@@ -28,12 +28,8 @@ limitations under the License.
 #define VERBOSE 0
 
 #define TIME(s) clock_gettime(CLOCK_MONOTONIC_RAW, &s);
-#define CALC(start, stop, ntests) ((double)((stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec))) / ntests
-
-/*
-Compile flags:
-gcc -o bench_rate_neon_fips202 fips202x2.c fips202.c benchmark_rate.c -O3 -lpapi -mtune=native -march=native -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
-*/
+#define CALC(start, stop, ntests) \
+    ((double)((stop.tv_sec - start.tv_sec) * 1000000000 + (stop.tv_nsec - start.tv_nsec))) / ntests
 
 int compare(uint8_t *out_gold, uint8_t *out, int ol)
 {
@@ -62,16 +58,22 @@ int compare(uint8_t *out_gold, uint8_t *out, int ol)
     return 0;
 }
 
-int bench(void func(), void funcx2(),
-          uint8_t *out_gold1, uint8_t *out_gold2,
-          uint8_t *out1, uint8_t *out2, int ol,
-          uint8_t *in_gold1, uint8_t *in_gold2,
-          uint8_t *in1, uint8_t *in2, int il,
-          double *fa, double *fb)
+int bench(
+    void (*func)(uint8_t *out, size_t outlen,
+                 const uint8_t *in, size_t inlen),
+    void (*funcx2)(uint8_t *out0, uint8_t *out1, size_t outlen,
+                   const uint8_t *in0, const uint8_t *in1, size_t inlen),
+    uint8_t *out_gold1, uint8_t *out_gold2,
+    uint8_t *out1, uint8_t *out2,
+    size_t ol,
+    uint8_t *in_gold1, uint8_t *in_gold2,
+    uint8_t *in1, uint8_t *in2,
+    size_t il,
+    uint64_t *fa, uint64_t *fb)
 {
-    double neon = 0, fips = 0;
-    double neon_ns = 0, fips_ns = 0;
+    struct timespec start, end;
 
+    // Fill random inputs
     for (int i = 0; i < il; i++)
     {
         in1[i] = rand() & 0xff;
@@ -80,16 +82,17 @@ int bench(void func(), void funcx2(),
     memcpy(in_gold1, in1, il);
     memcpy(in_gold2, in2, il);
 
-    struct timespec start, end;
+    // Benchmark funcx2 (NEON/SVE)
     TIME(start);
     for (int j = 0; j < TESTS; j++)
     {
         funcx2(out1, out2, ol, in1, in2, il);
     }
     TIME(end);
-    neon_ns = CALC(start, end, TESTS);
-    if (VERBOSE) printf("NEON: %f ns/operation\n", neon_ns);
+    *fa = CALC(start, end, TESTS);
+    if (VERBOSE) printf("NEON: %lu ns/operation\n", *fa);
 
+    // Benchmark func (reference FIPS)
     TIME(start);
     for (int j = 0; j < TESTS; j++)
     {
@@ -97,12 +100,10 @@ int bench(void func(), void funcx2(),
         func(out_gold2, ol, in_gold2, il);
     }
     TIME(end);
-    fips_ns = CALC(start, end, TESTS);
-    if (VERBOSE) printf("FIPS: %f ns/operation. Ratio %.2f\n", fips_ns, fips_ns/neon_ns);
+    *fb = CALC(start, end, TESTS);
+    if (VERBOSE) printf("FIPS: %lu ns/operation. Ratio %.2f\n", *fb, (double)(*fb)/(*fa));
 
-    *fa = neon_ns;
-    *fb = fips_ns;
-
+    // Compare outputs
     if (memcmp(out_gold1, out1, ol) || memcmp(out_gold2, out2, ol))
         return 1;
 
@@ -115,18 +116,23 @@ int bench_shake128()
     uint8_t in1[INLENGTH], in2[INLENGTH];
     uint8_t out_gold1[OUTLENGTH], in_gold1[INLENGTH],
             out_gold2[OUTLENGTH], in_gold2[INLENGTH];
-    double fa, fb;
+    uint64_t fa, fb;
 
     int ret;
-    void (*func)() = &shake128,
-         (*funcx2)() = &shake128x2;
+    void (*func)(uint8_t *out, size_t outlen,
+                 const uint8_t *in, size_t inlen) = &shake128;
+
+    void (*funcx2)(uint8_t *out0, uint8_t *out1, size_t outlen,
+                   const uint8_t *in0, const uint8_t *in1, size_t inlen) = &shake128x2;
 
     for (int ol = SHAKE128_RATE / 4; ol <= OUTLENGTH; ol += SHAKE128_RATE / 4)
     {
         for (int il = SHAKE128_RATE / 4; il <= INLENGTH; il += SHAKE128_RATE / 4)
         {
-            ret = bench(func, funcx2, out_gold1, out_gold2, out1, out2, ol, in_gold1, in_gold2, in1, in2, il, &fa, &fb);
-            if (!VERBOSE) printf("[%d, %d], [%lf, %lf]\n", ol, il, fa, fb);
+            ret = bench(func, funcx2, out_gold1, out_gold2,
+                        out1, out2, ol, in_gold1, in_gold2,
+                        in1, in2, il, &fa, &fb);
+            if (!VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
             if (ret)
             {
                 printf("%d %d: ERROR\n", ol, il);
@@ -134,9 +140,7 @@ int bench_shake128()
             }
         }
     }
-    printf("ALL CORRECT!\n");
-    printf("============\n");
-
+    printf("ALL CORRECT!\n============\n");
     return 0;
 }
 
@@ -146,18 +150,21 @@ int bench_shake256()
     uint8_t in1[INLENGTH], in2[INLENGTH];
     uint8_t out_gold1[OUTLENGTH], in_gold1[INLENGTH],
             out_gold2[OUTLENGTH], in_gold2[INLENGTH];
-    double fa, fb;
+    uint64_t fa, fb;
 
     int ret;
-    void (*func)() = &shake256,
-         (*funcx2)() = &shake256x2;
+    void (*func)(uint8_t *, size_t, const uint8_t *, size_t) = &shake256;
+    void (*funcx2)(uint8_t *, uint8_t *, size_t,
+                   const uint8_t *, const uint8_t *, size_t) = &shake256x2;
 
     for (int ol = SHAKE256_RATE / 4; ol <= OUTLENGTH; ol += SHAKE256_RATE / 4)
     {
         for (int il = SHAKE256_RATE / 4; il <= INLENGTH; il += SHAKE256_RATE / 4)
         {
-            ret = bench(func, funcx2, out_gold1, out_gold2, out1, out2, ol, in_gold1, in_gold2, in1, in2, il, &fa, &fb);
-            if (!VERBOSE) printf("[%d, %d], [%lf, %lf]\n", ol, il, fa, fb);
+            ret = bench(func, funcx2, out_gold1, out_gold2,
+                        out1, out2, ol, in_gold1, in_gold2,
+                        in1, in2, il, &fa, &fb);
+            if (!VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
             if (ret)
             {
                 printf("%d %d: ERROR\n", ol, il);
@@ -165,9 +172,7 @@ int bench_shake256()
             }
         }
     }
-    printf("ALL CORRECT!\n");
-    printf("============\n");
-
+    printf("ALL CORRECT!\n============\n");
     return 0;
 }
 
@@ -179,8 +184,5 @@ int main()
     ret |= bench_shake128();
     printf("BENCHMARK SHAKE256:\n");
     ret |= bench_shake256();
-
     return ret;
 }
-
-
