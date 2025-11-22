@@ -1,5 +1,6 @@
 CC ?= /usr/bin/gcc
-CFLAGS += -O3 -mtune=native -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
+# CFLAGS += -O3 -mtune=native -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
+CFLAGS += -O3 -march=armv9-a+sve2+sve2-bitperm+sve2-sha3
 RM = /bin/rm
 
 SOURCES = fips202x2.c fips202.c
