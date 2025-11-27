@@ -6,7 +6,18 @@
 
 #include "fips202.h"
 #include "fips202x2.h"
+#include "fips202xN.h"
 
+static void BM_F1600xN(benchmark::State& state) {
+    // size_t vector_bytes = svlen_bytes();
+    v64xN* a = (v64xN*)malloc(25 * svcntb()); // bytes per vector
+    
+    for (auto _ : state) {
+        KeccakF1600_StatePermutexN(a);
+        benchmark::DoNotOptimize(a);
+    }
+    free(a);
+}
 
 static void BM_F1600x2(benchmark::State& state) {
     v128 a[25] = {0};
@@ -24,6 +35,7 @@ static void BM_F1600(benchmark::State& state) {
     }
 }
 
+BENCHMARK(BM_F1600xN);
 BENCHMARK(BM_F1600x2);
 BENCHMARK(BM_F1600);
 BENCHMARK_MAIN();
