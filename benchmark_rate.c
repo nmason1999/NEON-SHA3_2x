@@ -28,7 +28,7 @@ limitations under the License.
 
 #define BENCHES 2
 
-#define VERBOSE 0
+#define VERBOSE 1
 
 #define TIME(s) clock_gettime(CLOCK_MONOTONIC_RAW, &s);
 #define CALC(start, stop, ntests) \
@@ -77,10 +77,13 @@ int bench(
     uint64_t *fa, uint64_t *fb, uint64_t *fn)
 {
     struct timespec start, end;
+    uint8_t out_x2[BENCHES][OUTLENGTH];
+    srand(12345);
 
     // Fill random inputs
     for (int b = 0; b < BENCHES; b++)
         for (int i = 0; i < il; i++)
+            // in[b][i] = rand() & 0xff;
             in[b][i] = rand() & 0xff;
 
     for (int b = 0; b < BENCHES; b++)
@@ -90,7 +93,7 @@ int bench(
     TIME(start);
     for (int j = 0; j < TESTS; j++) {
         for (int b = 0; b < BENCHES; b += 2) {
-            funcx2(out[b], out[b+1], ol, in[b], in[b+1], il);
+            funcx2(out_x2[b], out_x2[b+1], ol, in[b], in[b+1], il);
         }
     }
     TIME(end);
@@ -106,18 +109,31 @@ int bench(
     *fb = CALC(start, end, TESTS);
 
     // Benchmark funcxN (SVE) for pairs of benches
+    int lanes = svcntd(); // number of 64-bit lanes in this SVE vector
+    uint8_t *in_p = (uint8_t *)malloc(il*lanes*sizeof(uint8_t));
+    uint8_t *out_p = (uint8_t *)malloc(ol*lanes*sizeof(uint8_t));
+    for (int b = 0; b < BENCHES; b++) {
+        memcpy(in_p + b*il, in[b], il);
+        memcpy(out_p + b*ol, out[b], ol); 
+    }
     TIME(start);
     for (int j = 0; j < TESTS; j++) {
-        for (int b = 0; b < BENCHES; b += 2) {
-            funcxN(out[b], ol, in[b], il);
-        }
+            funcxN(out_p, ol, in_p, il);
     }
     TIME(end);
     *fn = CALC(start, end, TESTS);
 
     // Compare outputs
-    for (int b = 0; b < BENCHES-1; b++) {
-        if (memcmp(out_gold, out[b], ol)) return 1;
+    for (int b = 0; b < BENCHES; b++) {
+        if (VERBOSE){
+            for (int i = 0; i < ol; i++) {
+            printf("%d, %d \n", out_gold[b][i], out[b][i]);
+            }
+        }
+        if (memcmp(out_gold[b], out[b], ol)) {
+            printf("bad");
+            return 1;
+        }
     }
 
     return 0;
@@ -139,7 +155,7 @@ int bench_shake128()
     for (int ol = SHAKE128_RATE / 4; ol <= OUTLENGTH; ol += SHAKE128_RATE / 4)
         for (int il = SHAKE128_RATE / 4; il <= INLENGTH; il += SHAKE128_RATE / 4) {
             ret = bench(func, funcx2, funcxN, out_gold, out, ol, in_gold, in, il, &fa, &fb, &fn);
-            if (!VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
+            if (VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
             if (ret) {
                 printf("%d %d: ERROR\n", ol, il);
                 return 1;
@@ -166,7 +182,7 @@ int bench_shake256()
     for (int ol = SHAKE256_RATE / 4; ol <= OUTLENGTH; ol += SHAKE256_RATE / 4)
         for (int il = SHAKE256_RATE / 4; il <= INLENGTH; il += SHAKE256_RATE / 4) {
             ret = bench(func, funcx2, funcxN, out_gold, out, ol, in_gold, in, il, &fa, &fb, &fn);
-            if (!VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
+            if (VERBOSE) printf("[%d, %d], [%lu, %lu]\n", ol, il, fa, fb);
             if (ret) {
                 printf("%d %d: ERROR\n", ol, il);
                 return 1;

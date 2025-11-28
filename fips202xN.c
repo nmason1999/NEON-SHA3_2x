@@ -26,14 +26,17 @@
 // Bitwise-XOR: c = a ^ b
 #define VXOR(pg, c, a, b) c = sveor_u64_z(pg, a, b);
 
-#define pack(out, a, b, c, d) \
-  out = svcreate4_u64(a, b, c, d);
+#define pack(a, b, c, d, pg, ptr, vector_bytes) \
+  svst1(pg, (uint64_t *)(ptr), a);              \
+  svst1(pg, (uint64_t *)(ptr + vector_bytes), b);              \
+  svst1(pg, (uint64_t *)(ptr + 2*vector_bytes), c);              \
+  svst1(pg, (uint64_t *)(ptr + 3*vector_bytes), d);              \
 
-#define unpack(a, b, c, d, out) \
-  a = svget4_u64(out, 0);               \
-  b = svget4_u64(out, 1);               \
-  c = svget4_u64(out, 2);               \
-  d = svget4_u64(out, 3);
+#define unpack(a, b, c, d, pg, ptr, vector_bytes) \
+  a = svld1_u64(pg, (uint64_t *)(ptr));               \
+  b = svld1_u64(pg, (uint64_t *)(ptr + vector_bytes));             \
+  c = svld1_u64(pg, (uint64_t *)(ptr + 2*vector_bytes));                \
+  d = svld1_u64(pg, (uint64_t *)(ptr + 3*vector_bytes)); 
 
 
 
@@ -107,63 +110,24 @@ void KeccakF1600_StatePermutexN(v64xN *state)
     v64xN Esa, Ese, Esi, Eso, Esu;
     
     svbool_t pg = svptrue_b64(); /* enable all 64-bit lanes */
-    svcount_t png = svptrue_c64();
 
     size_t vector_bytes = svcntb(); // bytes per vector
 
     unsigned char* byte_ptr = (unsigned char*)state;
 
+    unpack(Aba, Abe, Abi, Abo, pg, byte_ptr + 0 * vector_bytes, vector_bytes);
 
-#if MEM == 1
-    svuint64x4_t holder;
-    // Needs uint64_t not svuint64_t
-    // svuint64x4_t svld1_u64_x4(svbool_t pg, const uint64_t *base);
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 0 * vector_bytes));
-    unpack(Aba, Abe, Abi, Abo, holder);
+    unpack(Abu, Aga, Age, Agi, pg, byte_ptr + 4 * vector_bytes, vector_bytes);
 
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 4 * vector_bytes));
-    unpack(Abu, Aga, Age, Agi, holder);
+    unpack(Ago, Agu, Aka, Ake, pg, byte_ptr + 8 * vector_bytes, vector_bytes);
 
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 8 * vector_bytes));
-    unpack(Ago, Agu, Aka, Ake, holder);
+    unpack(Aki, Ako, Aku, Ama, pg, byte_ptr + 12 * vector_bytes, vector_bytes);
 
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 12 * vector_bytes));
-    unpack(Aki, Ako, Aku, Ama, holder);
+    unpack(Ame, Ami, Amo, Amu, pg, byte_ptr + 16 * vector_bytes, vector_bytes);
 
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 16 * vector_bytes));
-    unpack(Ame, Ami, Amo, Amu, holder);
-
-    holder = svld1_u64_x4(png, (uint64_t *)(byte_ptr + 20 * vector_bytes));
-    unpack(Asa, Ase, Asi, Aso, holder);
+    unpack(Asa, Ase, Asi, Aso, pg, byte_ptr + 20 * vector_bytes, vector_bytes);
 
     Asu = svld1_u64(pg, (uint64_t *)(byte_ptr + 24 * vector_bytes));
-#else
-    // Aba = state[0];
-    // Abe = state[1];
-    // Abi = state[2];
-    // Abo = state[3];
-    // Abu = state[4];
-    // Aga = state[5];
-    // Age = state[6];
-    // Agi = state[7];
-    // Ago = state[8];
-    // Agu = state[9];
-    // Aka = state[10];
-    // Ake = state[11];
-    // Aki = state[12];
-    // Ako = state[13];
-    // Aku = state[14];
-    // Ama = state[15];
-    // Ame = state[16];
-    // Ami = state[17];
-    // Amo = state[18];
-    // Amu = state[19];
-    // Asa = state[20];
-    // Ase = state[21];
-    // Asi = state[22];
-    // Aso = state[23];
-    // Asu = state[24];
-#endif
 
   for (int round = 0; round < NROUNDS; round += 2)
   {
@@ -319,202 +283,101 @@ void KeccakF1600_StatePermutexN(v64xN *state)
     vXNA(Asu, BCu, BCa, BCe);
   }
 
-#if MEM == 1
-    pack(holder, Aba, Abe, Abi, Abo);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 0 * vector_bytes), holder);
+    pack(Aba, Abe, Abi, Abo, pg, byte_ptr + 0 * vector_bytes, vector_bytes);
 
-    pack(holder, Abu, Aga, Age, Agi);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 4 * vector_bytes), holder);
+    pack(Abu, Aga, Age, Agi, pg, byte_ptr + 4 * vector_bytes, vector_bytes);
 
-    pack(holder, Ago, Agu, Aka, Ake);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 8 * vector_bytes), holder);
+    pack(Ago, Agu, Aka, Ake, pg, byte_ptr + 8 * vector_bytes, vector_bytes);
 
-    pack(holder, Aki, Ako, Aku, Ama);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 12 * vector_bytes), holder);
+    pack(Aki, Ako, Aku, Ama, pg, byte_ptr + 12 * vector_bytes, vector_bytes);
 
-    pack(holder, Ame, Ami, Amo, Amu);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 16 * vector_bytes), holder);
+    pack(Ame, Ami, Amo, Amu, pg, byte_ptr + 16 * vector_bytes, vector_bytes);
 
-    pack(holder, Asa, Ase, Asi, Aso);
-    svst1_u64_x4(png, (uint64_t *)(byte_ptr + 20 * vector_bytes), holder);
+    pack(Asa, Ase, Asi, Aso, pg, byte_ptr + 20 * vector_bytes, vector_bytes);
 
     svst1_u64(pg, (uint64_t *)(byte_ptr + 24 * vector_bytes), Asu);
-#else
-    // state[0] = Aba;
-    // state[1] = Abe;
-    // state[2] = Abi;
-    // state[3] = Abo;
-    // state[4] = Abu;
-    // state[5] = Aga;
-    // state[6] = Age;
-    // state[7] = Agi;
-    // state[8] = Ago;
-    // state[9] = Agu;
-    // state[10] = Aka;
-    // state[11] = Ake;
-    // state[12] = Aki;
-    // state[13] = Ako;
-    // state[14] = Aku;
-    // state[15] = Ama;
-    // state[16] = Ame;
-    // state[17] = Ami;
-    // state[18] = Amo;
-    // state[19] = Amu;
-    // state[20] = Asa;
-    // state[21] = Ase;
-    // state[22] = Asi;
-    // state[23] = Aso;
-    // state[24] = Asu;
-#endif
 }
 
 /*************************************************
- * Name:        keccakxN_absorb
- *
- * Description: Absorb step of Keccak;
- *              non-incremental, starts by zeroeing the state.
- *
- * Arguments:   - v64xN *s: pointer to (uninitialized) output Keccak state
- *              - unsigned int r: rate in bytes (e.g., 168 for SHAKE128)
- *              - const uint8_t *in0, *in1: pointer to input to be absorbed into s
- *              - size_t mlen: length of input in bytes
- *              - uint8_t p: domain-separation byte for different
- *                           Keccak-derived functions
- * TODO: CHANGED TO *in rather than in0 and in1
- **************************************************/
-void keccakxN_absorb(v64xN *s,
-                     unsigned int r,
-                     const uint8_t *in,
-                     size_t inlen,
-                     uint8_t p)
+* Name:        keccakxN_absorb
+*
+* Description: Absorb step of Keccak;
+*              non-incremental, starts by zeroeing the state.
+*
+* Arguments:   - uint64_t *s: pointer to (uninitialized) output Keccak state
+*              - unsigned int r: rate in bytes (e.g., 168 for SHAKE128)
+*              - const uint8_t *m: pointer to input of multiple messages to be absorbed into s
+*              - size_t mlen: length of input in bytes
+*              - uint8_t p: domain-separation byte for different
+*                           Keccak-derived functions
+**************************************************/
+static void keccakxN_absorb(v64xN *s,
+                          unsigned int r,
+                          const uint8_t *m,
+                          size_t mlen,
+                          uint8_t p)
 {
-    size_t i, pos = 0;
-    size_t insingle = inlen;
+  size_t i;
+  
+  svbool_t pg = svptrue_b64();
+  svuint64_t s0, vec;
+  size_t lanes = svcntd();          // number of 64-bit lanes
+
+  size_t vector_bytes = svcntb(); // bytes per vector
+
+  unsigned char* byte_ptr = (unsigned char*)s;
+  int m_size = lanes * mlen * sizeof(uint8_t);
+  uint8_t *t = (uint8_t *)malloc(m_size);
+
+  uint64_t *lane_words = (uint64_t *)malloc(lanes * sizeof(uint64_t));
 
 
-    // Declare SIMD registers
-    svuint64_t tmp, mask;
-    svuint64_t a, b, a1, b1, a2_0, a2_1, b2_0, b2_1, atmp0, atmp1, btmp0, btmp1;
-    svuint64x2_t a2, b2;
-    // End
-    svbool_t pg = svptrue_b64(); /* enable all 64-bit lanes */
-    svcount_t png = svptrue_c64();
+  /* Zero state */
+     for (i=0; i < 25; i++)
+      {
+      s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+      s0 = svdup_u64(0);
+      svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
+      }
 
-    memset(s, 0, 25 * svcntb()); // bytes per vector
-    svuint64_t s0, s1, s2, s3;
-    svuint64x4_t holder_x4;
-    svuint64x2_t holder_x2;
-
-    size_t vector_bytes = svcntb(); // bytes per vector
-
-    unsigned char* byte_ptr = (unsigned char*)s;
-
-    // Load in0[i] to register, then in1[i] to register, exchange them
-    while (inlen >= r)
+  while(mlen >= r) {
+    for(i = 0; i < r / 8; i++)
     {
-        for (i = 0; i < r / 8 - 1; i += 4)
-        {
-        a2 = svld1_u64_x2(png, (uint64_t *)&in[pos]);
-        b2 = svld1_u64_x2(png, (uint64_t *)&in[pos + insingle]);
-        // BD = zip1(AB and CD)
-        a2_0 = svget2_u64(a2, 0);
-        a2_1 = svget2_u64(a2, 1);
-        b2_0 = svget2_u64(b2, 0);
-        b2_1 = svget2_u64(b2, 1);
-        
-        atmp0 = svzip1_u64(a2_0, b2_0);
-        atmp1 = svzip1_u64(a2_1, b2_1);
-        // AC = zip2(AB and CD)
-        btmp0 = svzip2_u64(a2_0, b2_0);
-        btmp1 = svzip2_u64(a2_1, b2_1);
-
-        holder_x4 = svld1_u64_x4(png, (uint64_t *)(byte_ptr + i * vector_bytes));
-        unpack(s0, s1, s2, s3, holder_x4);
-
-        VXOR(pg, s0, s0, atmp0);
-        VXOR(pg, s1, s1, btmp0);
-        VXOR(pg, s2, s2, atmp1);
-        VXOR(pg, s3, s3, btmp1);
-
-        pack(holder_x4, s0, s1, s2, s3);
-        svst1_u64_x4(png, (uint64_t *)(byte_ptr + i * vector_bytes), holder_x4);
-
-        pos += 8 * 2 * 2;
-        }
-        // Last iteration
-        i = r / 8 - 1;
-        a = svld1_u64(pg, (uint64_t *)&in[pos]);
-        b = svld1_u64(pg, (uint64_t *)&in[pos + insingle]);
-        tmp = svsplice_u64(pg, a, b);
-        // VXOR(pg, s[i], s[i], tmp);
-        s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
-        VXOR(pg, s0, s0, tmp);
-        svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
-        pos += 8;
-
-        KeccakF1600_StatePermutexN(s);
-        inlen -= r;
+      // copy m to lane_words to be used later in a vector
+      for (size_t l = 0; l < lanes; l++) {
+      memcpy(&lane_words[l], &m[l*8], 8);  // each lane gets 8 bytes
+      }
+      vec = svld1(pg, lane_words);
+      // XOR into state
+      s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+      s0 = sveor_u64_x(pg, s0, vec);
+      svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
     }
+    KeccakF1600_StatePermutexN(s);
+    mlen -= r;
+    m += r;
+  }
 
-    i = 0;
-    while (inlen >= 16)
-    {
-        a1 = svld1_u64(pg, (uint64_t *)&in[pos]);
-        b1 = svld1_u64(pg, (uint64_t *)&in[pos + insingle]);
-        // BD = zip1(AB and CD)
-        atmp1 = svzip1_u64(a1, b1);
-        // AC = zip2(AB and CD)
-        btmp1 = svzip2_u64(a1, b1);
+  memcpy(t, m, m_size); 
+  t[mlen] = p;
+  t[r-1] |= 128;
 
-        holder_x2 = svld1_u64_x2(png, (uint64_t *)(byte_ptr + i * vector_bytes));
-        s0 = svget2_u64(holder_x2, 0);
-        s1 = svget2_u64(holder_x2, 1);
-
-        VXOR(pg, s0, s0, atmp1);
-        VXOR(pg, s1, s1, btmp1);
-
-        holder_x2 = svcreate2_u64(s0, s1);
-        svst1_u64_x2(png, (uint64_t *)(byte_ptr + i * vector_bytes), holder_x2);
-
-        i += 2;
-        pos += 8 * 2;
-        inlen -= 8 * 2;
-    }
-
+  // copy m to lane_words to be used later in a vector
+  for (size_t l = 0; l < lanes; l++) {
+  t[mlen + sizeof(uint64_t)*l] = p;
+  t[r-1 + sizeof(uint64_t)*l] |= 128;
+  memcpy(&lane_words[l], &t[l*8], 8);  // each lane gets 8 bytes
+  }
+  vec = svld1(pg, lane_words);
+  for(i=0;i<r/8;i++) {
     s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
-    if (inlen >= 8)
-    {
-        a = svld1_u64(pg, (uint64_t *)&in[pos]);
-        b = svld1_u64(pg, (uint64_t *)&in[pos + insingle]);
-        tmp = svsplice_u64(pg, a, b);
-        // VXOR(pg, s[i], s[i], tmp);
-        VXOR(pg, s0, s0, tmp);
-
-        i++;
-        pos += 8;
-        inlen -= 8;
-    }
-
-    if (inlen)
-    {
-        a = svld1_u64(pg, (uint64_t *)&in[pos]);
-        b = svld1_u64(pg, (uint64_t *)&in[pos + insingle]);
-        tmp = svsplice_u64(pg, a, b);
-        mask = svdup_n_u64_z(pg, (1ULL << (8 * inlen)) - 1);
-        tmp = svand_u64_z(pg, tmp, mask);
-        // VXOR(pg, s[i], s[i], tmp);
-        VXOR(pg, s0, s0, tmp);
-    }
-
-    tmp = svdup_n_u64_z(pg, (uint64_t)p << (8 * inlen));
-    VXOR(pg, s0, s0, tmp);
+    s0 = sveor_u64_x(pg, s0, vec);
     svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
+  }
+  free(lane_words);
+  free(t);
+}
 
-    mask = svdup_n_u64_z(pg, 1ULL << 63);
-    s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + (r / 8 - 1) * vector_bytes));
-    VXOR(pg, s0, s0, mask);
-    svst1_u64(pg, (uint64_t *)(byte_ptr + (r / 8 - 1)* vector_bytes), s0);
-    }
 
     /*************************************************
     * Name:        keccakxN_squeezeblocks
@@ -528,64 +391,39 @@ void keccakxN_absorb(v64xN *s,
     *              - unsigned int r: rate in bytes (e.g., 168 for SHAKE128)
     *              - svuint64_t *s: pointer to input/output Keccak state
     **************************************************/
-    void keccakxN_squeezeblocks(uint8_t *out,
+static void keccakxN_squeezeblocks(uint8_t *out,
                                 size_t nblocks,
                                 unsigned int r,
                                 v64xN *s)
-    {
-    unsigned int i;
-    int outsingle = nblocks * sizeof(uint8_t);
-    
-    svuint64_t s0, s1, s2, s3, a2_0, a2_1, b2_0, b2_1;
-    svuint64x2_t a2, b2;
+{
+  unsigned int i;
 
-    svbool_t pg = svptrue_b64(); /* enable all 64-bit lanes */
-    svcount_t png = svptrue_c64();
+  svbool_t pg = svptrue_b64();
+  svuint64_t s0;
+  size_t lanes = svcntd();          // number of 64-bit lanes
+  size_t vector_bytes = svcntb(); // bytes per vector
 
-    svuint64x4_t holder_x4;
-    size_t vector_bytes = svcntb(); // bytes per vector
-    int lanes = svcntd(); // number of 64-bit lanes in this SVE vector
+  unsigned char* byte_ptr = (unsigned char*)s;
 
-    unsigned char* byte_ptr = (unsigned char*)s;
+  uint64_t *lane_words = (uint64_t *)malloc(lanes * sizeof(uint64_t));
 
-    while (nblocks > 0)
-    {
-        KeccakF1600_StatePermutexN(s);
+  while(nblocks > 0) {
+    KeccakF1600_StatePermutexN(s);
+    for(i=0;i<r/8;i++) {
+      s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+      // Store vector lanes into temporary array
+      svst1(pg, lane_words, s0);
 
-        for (i = 0; i < r / 8 - 1; i += 4)
-        {
-        holder_x4 = svld1_u64_x4(png, (uint64_t *)(byte_ptr + i * vector_bytes));
-        unpack(s0, s1, s2, s3, holder_x4);
-        a2_0 = svuzp1_u64(s0, s1);
-        b2_0 = svuzp2_u64(s0, s1);
-        a2_1 = svuzp1_u64(s2, s3);
-        b2_1 = svuzp2_u64(s2, s3);
-        a2 = svcreate2_u64(a2_0, a2_1);
-        b2 = svcreate2_u64(b2_0, b2_1);
-        svst1_u64_x2(png, (uint64_t *)out, a2);
-        svst1_u64_x2(png, (uint64_t *)(out + outsingle), b2);
-
-        out += 32;
-        }
-
-        i = r / 8 - 1;
-        // Load vector from s
-        s0 = svld1(pg, (uint64_t *)(byte_ptr + i * vector_bytes));       
-
-        // First half predicate
-        svbool_t pg_low = svwhilelt_b64(0, (int)(lanes/2));
-        svbool_t pg_high = svwhilelt_b64((int)(lanes/2)+1, lanes);
-
-        // Store low and high halves
-        svst1(pg_low, (uint64_t *)out, s0);            // stores first half lanes
-        svst1(pg_high, (uint64_t *)(out + outsingle), s0);           // stores next half lanes
-
-        // Increment pointers
-        out += 8;
-
-
-        --nblocks;
+      // Copy each 64-bit lane into 8 bytes in output array
+      for (size_t l = 0; l < lanes; l++)
+      {
+          memcpy(out + l * i * 8, &lane_words[l], 8);
+      }
     }
+    out += r;
+    --nblocks;
+  }
+  free(lane_words);
 }
 
 /*************************************************
@@ -680,6 +518,7 @@ void shake128xN(uint8_t *out,
   size_t nblocks = outlen / SHAKE128_RATE;
   uint8_t *t = (uint8_t *)malloc(SHAKE128_RATE * svcntd() * sizeof(uint8_t));
   keccakxN_state state;
+  state.s = (v64xN*)malloc(25 * svcntb()); // bytes per vector;
 
   shake128xN_absorb(&state, in, inlen);
   shake128xN_squeezeblocks(out, nblocks, &state);
@@ -695,6 +534,7 @@ void shake128xN(uint8_t *out,
       out[i] = t[i];
     }
   }
+  free(state.s);
 }
 
 /*************************************************
@@ -716,6 +556,7 @@ void shake256xN(uint8_t *out,
   size_t nblocks = outlen / SHAKE256_RATE;
   uint8_t *t = (uint8_t *)malloc(SHA3_256_RATE * svcntd() * sizeof(uint8_t));
   keccakxN_state state;
+  state.s = (v64xN*)malloc(25 * svcntb()); // bytes per vector;
 
   shake256xN_absorb(&state, in, inlen);
   shake256xN_squeezeblocks(out, nblocks, &state);
@@ -731,6 +572,7 @@ void shake256xN(uint8_t *out,
       out[i] = t[i];
     }
   }
+  free(state.s);
 }
 
 /*************************************************

@@ -2,7 +2,7 @@ CC ?= /usr/bin/gcc
 # CFLAGS += -O3 -mtune=native -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
 # CFLAGS += -O3 -march=armv8.2-a+crypto+sha3+simd -mtune=cortex-a72 -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -fno-tree-vectorize
 # doesnt throw error on compile but fails at runtime for armv9.4-a
-CFLAGS += -O3 -march=armv9.2-a+sve2p1+crypto+sve2-sha3 -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -g
+CFLAGS += -Og -march=armv9-a+sve2p1+crypto+sve2-sha3 -fomit-frame-pointer -fwrapv -Wall -Wextra -Wpedantic -g
 
 RM = /bin/rm
 
