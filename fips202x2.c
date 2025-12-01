@@ -15,6 +15,7 @@ limitations under the License.
 =============================================================================*/
 #include <arm_neon.h>
 #include <stddef.h>
+#include <stdio.h>
 #include "fips202x2.h"
 
 #define NROUNDS 24
@@ -492,7 +493,6 @@ void keccakx2_absorb(v128 s[25],
     pos += 8;
     inlen -= 8;
   }
-
   if (inlen)
   {
     a = vld1_u64((uint64_t *)&in0[pos]);
