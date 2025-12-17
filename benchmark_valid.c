@@ -81,10 +81,12 @@ int bench(
     srand(12345);
 
     // Fill random inputs
-    for (int b = 0; b < BENCHES; b++)
-        for (int i = 0; i < il; i++)
+    for (int b = 0; b < BENCHES; b++) {
+        for (int i = 0; i < il; i++) {
             // in[b][i] = rand() & 0xff;
             in[b][i] = rand() & 0xff;
+        }
+    }
 
     for (int b = 0; b < BENCHES; b++)
         memcpy(in_gold[b], in[b], il);
@@ -108,46 +110,37 @@ int bench(
     TIME(end);
     *fb = CALC(start, end, TESTS);
 
-    // // Benchmark funcxN (SVE) for pairs of benches
-    // int lanes = svcntd(); // number of 64-bit lanes in this SVE vector
-    // uint8_t *in_p = (uint8_t *)malloc(il*lanes*sizeof(uint8_t));
-    // uint8_t *out_p = (uint8_t *)malloc(ol*lanes*sizeof(uint8_t));
-    // for (int b = 0; b < BENCHES; b++) {
-    //     memcpy(in_p + b*il, in[b], il);
-    // }
-    // TIME(start);
-    // for (int j = 0; j < TESTS; j++) {
-    //         funcxN(out_p, ol, in_p, il);
-    // }
-    // TIME(end);
-    // *fn = CALC(start, end, TESTS);
-    // for (int b = 0; b < BENCHES; b++) {
-    //     memcpy(out[b], out_p + b*ol, ol); 
-    // }
+    // Benchmark funcxN (SVE) for pairs of benches
+    int lanes = svcntd(); // number of 64-bit lanes in this SVE vector
+    uint8_t *in_p = (uint8_t *)malloc(il*lanes*sizeof(uint8_t));
+    uint8_t *out_p = (uint8_t *)malloc(ol*lanes*sizeof(uint8_t));
+    for (int b = 0; b < BENCHES; b++) {
+        memcpy(in_p + b*il, in[b], il);
+    }
+    TIME(start);
+    uint8_t *out_n = out_p;
+    for (int j = 0; j < TESTS; j++) {   
+            funcxN(out_p, ol, in_p, il);
+        if (VERBOSE){
+            for (int b = 0; b < BENCHES; b++) {
+            for (int i = 0; i < ol; i++) {
+                if (out_gold[b][i] != out_p[ol*b+i]) {
+                    printf("Mismatch at index %d: gold=%d got=%d\n",
+                            i, out_gold[b][i], out_p[ol*b+i]);
+                    break;
+                }
+                printf("index %d: gold=%d got=%d\n",
+                        i, out_gold[b][i], out_p[ol*b+i]);
+                }
+            }
+            printf("\n");
+        }
+    }
+    TIME(end);
 
     // Compare outputs
-    for (int b = 0; b < BENCHES; b++) {
-        if (VERBOSE){
-            for (int i = 0; i < ol; i++) {
-            printf("%d, %d \n", out_gold[b][i], out[b][i]);
-            }
-        }
-        for (int i = 0; i < ol; i++) {
-    if (out_gold[b][i] != out_x2[b][i]) {
-        printf("Mismatch at index %d: gold=%d got=%d\n",
-                i, out_gold[b][i], out[b][i]);
-        break;
-    }
-}
-        // if (memcmp(out_gold[b], out[b], ol)) {
-        //     printf("bad");
-        //     return 1;
-        //     free(in_p);
-        //     free(out_p);
-        // }
-    }
-    // free(in_p);
-    // free(out_p);
+    free(in_p);
+    free(out_p);
     return 0;
 }
 

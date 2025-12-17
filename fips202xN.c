@@ -27,17 +27,17 @@
 // Bitwise-XOR: c = a ^ b
 #define VXOR(pg, c, a, b) c = sveor_u64_z(pg, a, b);
 
-#define pack(a, b, c, d, pg, ptr, vector_bytes) \
+#define pack(a, b, c, d, pg, ptr, lanes) \
   svst1_u64(pg, (uint64_t *)(ptr), a);              \
-  svst1_u64(pg, (uint64_t *)(ptr + vector_bytes), b);              \
-  svst1_u64(pg, (uint64_t *)(ptr + 2*vector_bytes), c);              \
-  svst1_u64(pg, (uint64_t *)(ptr + 3*vector_bytes), d);              \
+  svst1_u64(pg, (uint64_t *)(ptr + 1*lanes), b);              \
+  svst1_u64(pg, (uint64_t *)(ptr + 2*lanes), c);              \
+  svst1_u64(pg, (uint64_t *)(ptr + 3*lanes), d);              \
 
-#define unpack(a, b, c, d, pg, ptr, vector_bytes) \
+#define unpack(a, b, c, d, pg, ptr, lanes) \
   a = svld1_u64(pg, (uint64_t *)(ptr));               \
-  b = svld1_u64(pg, (uint64_t *)(ptr + vector_bytes));             \
-  c = svld1_u64(pg, (uint64_t *)(ptr + 2*vector_bytes));                \
-  d = svld1_u64(pg, (uint64_t *)(ptr + 3*vector_bytes)); 
+  b = svld1_u64(pg, (uint64_t *)(ptr + 1*lanes));             \
+  c = svld1_u64(pg, (uint64_t *)(ptr + 2*lanes));                \
+  d = svld1_u64(pg, (uint64_t *)(ptr + 3*lanes)); 
 
 
 
@@ -112,23 +112,23 @@ void KeccakF1600_StatePermutexN(v64xN *state)
     
     svbool_t pg = svptrue_b64(); /* enable all 64-bit lanes */
 
-    size_t vector_bytes = svcntb(); // bytes per vector
+    size_t lanes = svcntd(); // bytes per vector
 
-    unsigned char* byte_ptr = (unsigned char*)state;
+    uint64_t* s_ptr = (uint64_t*)state;
     
-    unpack(Aba, Abe, Abi, Abo, pg, byte_ptr + 0 * vector_bytes, vector_bytes);
+    unpack(Aba, Abe, Abi, Abo, pg, s_ptr + 0, lanes);
 
-    unpack(Abu, Aga, Age, Agi, pg, byte_ptr + 4 * vector_bytes, vector_bytes);
+    unpack(Abu, Aga, Age, Agi, pg, s_ptr + 4*lanes, lanes);
 
-    unpack(Ago, Agu, Aka, Ake, pg, byte_ptr + 8 * vector_bytes, vector_bytes);
+    unpack(Ago, Agu, Aka, Ake, pg, s_ptr + 8*lanes, lanes);
 
-    unpack(Aki, Ako, Aku, Ama, pg, byte_ptr + 12 * vector_bytes, vector_bytes);
+    unpack(Aki, Ako, Aku, Ama, pg, s_ptr + 12*lanes, lanes);
 
-    unpack(Ame, Ami, Amo, Amu, pg, byte_ptr + 16 * vector_bytes, vector_bytes);
+    unpack(Ame, Ami, Amo, Amu, pg, s_ptr + 16*lanes, lanes);
 
-    unpack(Asa, Ase, Asi, Aso, pg, byte_ptr + 20 * vector_bytes, vector_bytes);
+    unpack(Asa, Ase, Asi, Aso, pg, s_ptr + 20*lanes, lanes);
 
-    Asu = svld1_u64(pg, (uint64_t *)(byte_ptr + 24 * vector_bytes));
+    Asu = svld1_u64(pg, s_ptr + 24*lanes);
 
   for (int round = 0; round < NROUNDS; round += 2)
   {
@@ -284,19 +284,19 @@ void KeccakF1600_StatePermutexN(v64xN *state)
     vXNA(Asu, BCu, BCa, BCe);
   }
 
-    pack(Aba, Abe, Abi, Abo, pg, byte_ptr + 0 * vector_bytes, vector_bytes);
+    pack(Aba, Abe, Abi, Abo, pg, s_ptr + 0, lanes);
 
-    pack(Abu, Aga, Age, Agi, pg, byte_ptr + 4 * vector_bytes, vector_bytes);
+    pack(Abu, Aga, Age, Agi, pg, s_ptr + 4*lanes, lanes);
 
-    pack(Ago, Agu, Aka, Ake, pg, byte_ptr + 8 * vector_bytes, vector_bytes);
+    pack(Ago, Agu, Aka, Ake, pg, s_ptr + 8*lanes, lanes);
 
-    pack(Aki, Ako, Aku, Ama, pg, byte_ptr + 12 * vector_bytes, vector_bytes);
+    pack(Aki, Ako, Aku, Ama, pg, s_ptr + 12*lanes, lanes);
 
-    pack(Ame, Ami, Amo, Amu, pg, byte_ptr + 16 * vector_bytes, vector_bytes);
+    pack(Ame, Ami, Amo, Amu, pg, s_ptr + 16*lanes, lanes);
 
-    pack(Asa, Ase, Asi, Aso, pg, byte_ptr + 20 * vector_bytes, vector_bytes);
+    pack(Asa, Ase, Asi, Aso, pg, s_ptr + 20*lanes, lanes);
 
-    svst1_u64(pg, (uint64_t *)(byte_ptr + 24 * vector_bytes), Asu);
+    svst1_u64(pg, s_ptr + 24*lanes, Asu);
 }
 
 
@@ -323,10 +323,9 @@ void keccakxN_absorb(v64xN *s,
     size_t i, pos = 0;
     size_t insingle = inlen;
 
-
     // Declare SIMD registers
     svuint64_t tmp, mask;
-    svuint64_t a, b, a1, b1, a2_0, a2_1, b2_0, b2_1, atmp0, atmp1, btmp0, btmp1;
+    volatile svuint64_t a, b, a1, b1, a2_0, a2_1, b2_0, b2_1, atmp0, atmp1, btmp0, btmp1;
     // End
     svbool_t pg = svptrue_b64(); /* enable all 64-bit lanes */
     //svcount_t png;
@@ -336,22 +335,23 @@ void keccakxN_absorb(v64xN *s,
     svuint64_t s0, s1, s2, s3;
     uint64_t in_vals[2];
 
-    unsigned char* byte_ptr = (unsigned char*)s;
+    uint64_t* s_ptr = (uint64_t*)s;
     // load with 0s
-    for (i = 0; i < 25; i += 1)
+    for (i = 0; i < 25*lanes; i += lanes)
       {
-      s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
       s0 = svdup_u64(0);
-      svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
+      svst1_u64(pg, s_ptr + i, s0);
       }
     // Load in0[i] to register, then in1[i] to register, exchange them
     //  Process full-rate blocks
     while (inlen >= r)
     {
-        for (i = 0; i < r / 8 - 1; i += 4)
+        for (i = 0; i < r / 8 - 1; i += 4*lanes)
         {
-
-        unpack(a2_0, a2_1, b2_0, b2_1, pg, (uint64_t *)&in[pos], vector_bytes);
+        a2_0 = svld1_u64(pg, (uint64_t *)&in[pos]);
+        a2_1 = svld1_u64(pg, (uint64_t *)&in[pos+vector_bytes]);
+        b2_0 = svld1_u64(pg, (uint64_t *)&in[pos+insingle]);
+        b2_1 = svld1_u64(pg, (uint64_t *)&in[pos+insingle+vector_bytes]); 
 
         // BD = zip1(AB and CD) Interleave elements from low halves of two inputs       
         atmp0 = svzip1_u64(a2_0, b2_0);
@@ -360,7 +360,7 @@ void keccakxN_absorb(v64xN *s,
         btmp0 = svzip2_u64(a2_0, b2_0);
         btmp1 = svzip2_u64(a2_1, b2_1);
 
-        unpack(s0, s1, s2, s3, pg, byte_ptr + i * vector_bytes, vector_bytes);
+        unpack(s0, s1, s2, s3, pg, s_ptr + i, lanes);
 
 
         VXOR(pg, s0, s0, atmp0);
@@ -368,7 +368,7 @@ void keccakxN_absorb(v64xN *s,
         VXOR(pg, s2, s2, atmp1);
         VXOR(pg, s3, s3, btmp1);
 
-        pack(s0, s1, s2, s3, pg, byte_ptr + i * vector_bytes, vector_bytes);
+        pack(s0, s1, s2, s3, pg, s_ptr + i, lanes);
 
         pos += 8 * 2 * 2;
         }
@@ -378,9 +378,9 @@ void keccakxN_absorb(v64xN *s,
         b = svld1_u64(pg, (uint64_t *)&in[pos + insingle]);
         tmp = svsplice_u64(pg, a, b);
         // VXOR(pg, s[i], s[i], tmp);
-        s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+        s0 = svld1_u64(pg, (uint64_t *)(s_ptr + i));
         VXOR(pg, s0, s0, tmp);
-        svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
+        svst1_u64(pg, (uint64_t *)(s_ptr + i), s0);
         pos += 8;
 
         KeccakF1600_StatePermutexN(s);
@@ -399,16 +399,16 @@ void keccakxN_absorb(v64xN *s,
         btmp1 = svzip2_u64(a1, b1);
 
 
-        s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
-        s1 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes + vector_bytes));
+        s0 = svld1_u64(pg, (s_ptr + i));
+        s1 = svld1_u64(pg, (s_ptr + i + lanes));
 
         VXOR(pg, s0, s0, atmp1);
         VXOR(pg, s1, s1, btmp1);
 
-        svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
-        svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes + vector_bytes), s1);
+        svst1_u64(pg, (s_ptr + i ), s0);
+        svst1_u64(pg, (s_ptr + i + lanes), s1);
 
-        i += 2;
+        i += 2*lanes;
         pos += 8 * 2;
         inlen -= 8 * 2;
     }
@@ -419,16 +419,16 @@ void keccakxN_absorb(v64xN *s,
         in_vals[1] =  *(uint64_t *)&in[pos + insingle];
         tmp = svld1_u64(pg, in_vals);
 
-        s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+        s0 = svld1_u64(pg, s_ptr + i);
         // VXOR(pg, s[i], s[i], tmp);
         VXOR(pg, s0, s0, tmp );
-        svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), tmp);
+        svst1_u64(pg, s_ptr + i, s0);
 
-        i++;
+        i += lanes;
         pos += 8;
         inlen -= 8;
     }
-    s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes));
+    s0 = svld1_u64(pg, (s_ptr + i));
     // unused bytes in the last 64-bit lane for processing 7 <= bytes <= 1
     if (inlen)
     {
@@ -446,14 +446,14 @@ void keccakxN_absorb(v64xN *s,
     // Inject domain-separation byte(p) into next unused byte
     tmp = svdup_n_u64_z(pg, (uint64_t)p << (8 * inlen));
     VXOR(pg, s0, s0, tmp);
-    svst1_u64(pg, (uint64_t *)(byte_ptr + i * vector_bytes), s0);
+    svst1_u64(pg, (s_ptr + i), s0);
 
     // t[r-1] |= 128;
     // Set final padding bit (|128) in the last byte of the rate block
     mask = svdup_n_u64_z(pg, 1ULL << 63);
-    s0 = svld1_u64(pg, (uint64_t *)(byte_ptr + (r / 8 - 1) * vector_bytes));
+    s0 = svld1_u64(pg, s_ptr + (r / 8 - 1)*lanes);
     VXOR(pg, s0, s0, mask);
-    svst1_u64(pg, (uint64_t *)(byte_ptr + (r / 8 - 1)* vector_bytes), s0);
+    svst1_u64(pg, s_ptr + (r / 8 - 1)*lanes, s0);
     }
 
     void svuint64_to_uint8(svuint64_t vec, svbool_t pg, uint8_t *out, uint64_t *tmp , size_t lanes)
@@ -495,17 +495,26 @@ void keccakxN_absorb(v64xN *s,
     
     size_t vector_bytes = svcntb(); // bytes per vector
     int lanes = svcntd(); // number of 64-bit lanes in this SVE vector
-    uint64_t *tmp = (uint64_t *)malloc(lanes * sizeof(uint64_t));
+    uint64_t *tmp = (uint64_t *)malloc(lanes*sizeof(uint64_t));
 
-    unsigned char* byte_ptr = (unsigned char*)s;
+    uint64_t* s_ptr = (uint64_t*)s;
 
     while (nblocks > 0)
     {
         KeccakF1600_StatePermutexN(s);
+        // for(int r = 0; r < 25; r++){
+        //   for (size_t l = 0; l < lanes; l++) {
+        //       printf("%llu", s_ptr[r*lanes + l]);
+        //       if (l + 1 < lanes) printf(", ");
+        //   }
+        //   printf("\n");
+        // }
+        // printf("\n");
+        uint8_t * f = out;
 
-        for (i = 0; i < r / 8 - 1; i += 4)
+        for (i = 0; i < (r / 8 - 1)*lanes; i += 4*lanes)
         {
-        unpack(s0, s1, s2, s3, pg, (byte_ptr + i * vector_bytes), vector_bytes);
+        unpack(s0, s1, s2, s3, pg, s_ptr + i, lanes);
         
         a2_0 = svtrn1_u64(s0, s1);
         b2_0 = svtrn2_u64(s0, s1);
@@ -515,30 +524,33 @@ void keccakxN_absorb(v64xN *s,
 
         svuint64_to_uint8(a2_0, pg, out, tmp , lanes);
         svuint64_to_uint8(a2_1, pg, out+lanes*8, tmp , lanes);
-        svuint64_to_uint8(b2_0, pg, out+lanes*16, tmp , lanes);
-        svuint64_to_uint8(b2_1, pg, out+lanes*24, tmp , lanes);
+        svuint64_to_uint8(b2_0, pg, out+r, tmp , lanes);
+        svuint64_to_uint8(b2_1, pg, out+r+lanes*8, tmp , lanes);
+        // for(int s = 0; s < 42; s++){
+        //     int base = 64*(s/8) + 4*(s % 8);
+        //     printf("%hhu, %hhu, %hhu, %hhu\n%hhu, %hhu, %hhu, %hhu\n", f[base], f[base+1], f[base+2], f[base+3], f[base+r], f[base+r+1], f[base+r+2], f[base+r+3]);
+        //   }
+        //   printf("\n");
 
-
-        out += lanes*32;
+        out += 32;
         }
 
-        i = r / 8 - 1;
+        i = (r / 8 - 1)*lanes;
         // Load vector from s
-        s0 = svld1(pg, (uint64_t *)(byte_ptr + i * vector_bytes));       
+        s0 = svld1(pg, (s_ptr + i));  
+        
+        svuint64_to_uint8(s0, pg, out, tmp, 1);
 
-        // First half predicate
-        svbool_t pg_low = svwhilelt_b64(0, (int)(lanes/2));
-        svbool_t pg_high = svwhilelt_b64((int)(lanes/2)+1, lanes);
-
-        // Store low and high halves
-        svst1(pg_low, (uint64_t *)out, s0);            // stores first half lanes
-        svst1(pg_high, (uint64_t *)(out + outsingle), s0);           // stores next half lanes
+        i = (r / 8 - 1)*lanes+1;
+        // Load vector from s
+        s0 = svld1(pg, (s_ptr + i));  
+        svuint64_to_uint8(s0, pg, out+r, tmp, 1);
 
         // Increment pointers
         out += lanes*8;
 
-
         --nblocks;
+        
     }
     free(tmp);
 }
@@ -633,14 +645,16 @@ void shake128xN(uint8_t *out,
 {
   unsigned int i;
   size_t nblocks = outlen / SHAKE128_RATE;
-  uint8_t *t = (uint8_t *)malloc(SHAKE128_RATE * svcntd() * sizeof(uint8_t));
+  size_t lanes = svcntd();
+  uint8_t *t = (uint8_t *)malloc(SHAKE128_RATE * lanes * sizeof(uint8_t));
   keccakxN_state state;
-  state.s = (v64xN*)malloc(25 * svcntb()); // bytes per vector;
+  state.s = (v64xN*)malloc(25 * svcntb()* sizeof(uint8_t)); // bytes per vector;
+
 
   shake128xN_absorb(&state, in, inlen);
   shake128xN_squeezeblocks(out, nblocks, &state);
 
-  out += nblocks * SHAKE128_RATE;
+  out += nblocks * SHAKE128_RATE*2;
   outlen -= nblocks * SHAKE128_RATE;
 
   if (outlen)
@@ -648,11 +662,13 @@ void shake128xN(uint8_t *out,
     shake128xN_squeezeblocks(t, 1, &state);
     for (i = 0; i < outlen; ++i)
     {
-      out[i] = t[i];
+      memcpy(&out[i], &t[i], sizeof(uint8_t));
+      memcpy(&out[i+outlen], &t[i+SHAKE128_RATE], sizeof(uint8_t));
     }
   }
-  free(t);
+
   free(state.s);
+  free(t);
 }
 
 /*************************************************
@@ -687,11 +703,12 @@ void shake256xN(uint8_t *out,
     shake256xN_squeezeblocks(t, 1, &state);
     for (i = 0; i < outlen; ++i)
     {
-      out[i] = t[i];
+      memcpy(&out[i], &t[i], sizeof(uint8_t));
+      memcpy(&out[i+outlen], &t[i+SHAKE256_RATE], sizeof(uint8_t));
     }
   }
   free(t);
-  free(state.s);
+  //free(state.s);
 }
 
 /*************************************************
@@ -729,7 +746,7 @@ void sha3_256xN(uint8_t *h,
   svst1(pg, (h + h_len*i), vec);
   }
   free(t);
-  free(s);
+  //free(s);
 }
 
 /*************************************************
@@ -767,5 +784,5 @@ void sha3_512xN(uint8_t* h,
   svst1(pg, (h + h_len*i), vec);
   }
   free(t);
-  free(s);
+  //free(s);
 }

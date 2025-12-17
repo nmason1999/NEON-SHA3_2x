@@ -431,6 +431,7 @@ void keccakx2_absorb(v128 s[25],
   for (i = 0; i < 25; ++i)
     s[i] = vdupq_n_u64(0);
 
+
   // Load in0[i] to register, then in1[i] to register, exchange them
   while (inlen >= r)
   {
@@ -536,6 +537,15 @@ void keccakx2_squeezeblocks(uint8_t *out0,
   while (nblocks > 0)
   {
     KeccakF1600_StatePermutex2(s);
+    // for(int r = 0; r < 25; r++){
+    //   uint64_t a = s[r][0];
+    //   uint64_t b = s[r][1];
+    //   printf("%llu, %llu\n", a, b);
+    // }
+    // printf("\n");
+
+    uint8_t * f = out0;
+    uint8_t * g = out1;
 
     for (i = 0; i < r / 8 - 1; i += 4)
     {
@@ -546,10 +556,14 @@ void keccakx2_squeezeblocks(uint8_t *out0,
       vst1q_u64_x2((uint64_t *)out0, a2);
       vst1q_u64_x2((uint64_t *)out1, b2);
 
+      // for(int s = 0; s < 42; s++){
+      //       printf("%hhu, %hhu, %hhu, %hhu\n%hhu, %hhu, %hhu, %hhu\n", f[4*s], f[4*s+1], f[4*s+2], f[4*s+3], g[4*s], g[4*s+1], g[4*s+2], g[4*s+3]);
+      //     }
+      //     printf("\n");
+
       out0 += 32;
       out1 += 32;
     }
-
     i = r / 8 - 1;
     // Last iteration
     a = vget_low_u64(s[i]);
@@ -664,6 +678,9 @@ void shake128x2(uint8_t *out0,
   keccakx2_state state;
 
   shake128x2_absorb(&state, in0, in1, inlen);
+  if (inlen == 126) {
+    int p = 1;
+  }
   shake128x2_squeezeblocks(out0, out1, nblocks, &state);
 
   out0 += nblocks * SHAKE128_RATE;
@@ -679,6 +696,7 @@ void shake128x2(uint8_t *out0,
       out1[i] = t[1][i];
     }
   }
+
 }
 
 /*************************************************
